@@ -1,0 +1,66 @@
+# Not Always Dead
+
+An Unraid plugin that walks a mechanical hard drive through Wendell's procedure from Level1Techs,
+[Mechanical Drive Bad Sectors: The Drive is Not Always Dead (A Primer)](https://forum.level1techs.com/t/mechanical-drive-bad-sectors-the-drive-is-not-always-dead-a-primer/255113).
+
+All credit for the procedure goes to **Wendell** and **[Level1Techs](https://level1techs.com)**. This plugin only
+runs those steps for you on Unraid and shows where it is.
+
+Use it on a drive that dropped out of the array with read errors, or on a new drive before you trust it with data.
+
+## What it does
+
+Open **Tools → Not Always Dead**, click a drive, pick what to do and press Start. The page shows the drive's
+model, serial, size, temperature, hours and SMART health, which of the guide's steps is running, its progress and
+time left, SMART at the start of the job next to the values now, every problem sector it found, and the log.
+
+| Step | What happens | Writes? |
+|---|---|---|
+| 1 Baseline SMART | `smartctl -x`, kept to compare against at the end | no |
+| 2 Extended self-test | `smartctl --test=long`; the self-test log gives the first bad LBA | no |
+| 3 Kernel log check | I/O errors in dmesg and the syslog that name sectors on this drive | no |
+| 4 Read-test suspects | `hdparm --read-sector` on every suspect LBA | no |
+| 5 Rewrite bad sectors | `hdparm --write-sector` over the whole physical sector, then read it back | **yes** |
+| 6 Probe neighbors | reads the LBAs around each bad one; slow reads are flagged | no |
+| 7 Repair neighbors | rewrites the bad neighbors, then another extended self-test | **yes** |
+| 8 Full overwrite | Wendell's `fio` command over the whole drive, when sectors are still pending or unreadable | **yes** |
+| 9 Recheck and verdict | SMART again (and a final extended self-test after repairs), compared with the baseline | no |
+
+Three plans:
+
+- **Check only**: steps 1, 2, 3, 4, 6 and 9. Never writes. Works on any drive, array disks included.
+- **Check and repair**: all steps; the full overwrite runs only when the guide calls for it (or always / never, your choice).
+- **New drive burn-in**: extended self-test, full overwrite, extended self-test again.
+
+## Safety
+
+- Repair and burn-in only run on spinning drives that are **not assigned** in Unraid (array, parity, pool, boot or
+  flash), **not mounted** and not in use, and only after you type the drive's serial number. To repair a failed
+  array disk, unassign it first. The check is repeated right before every write.
+- USB-connected drives can only be checked: many USB bridges don't pass sector commands through.
+- A full overwrite erases the drive. Copy off anything you need first.
+- Unraid's spin-down aborts extended self-tests ("Aborted by host"); while a test runs the plugin reads one block a
+  minute so the drive isn't spun down, and restarts a test that was aborted anyway (up to 3 times).
+
+Reports (JSON and the full log) are kept on the flash drive in `/boot/config/plugins/notalwaysdead/reports`, and
+the next job on the same drive compares against the last report.
+
+## Install
+
+From Community Applications, or **Plugins → Install Plugin** with:
+
+```
+https://raw.githubusercontent.com/f3bandit/unraid-not-always-dead/main/notalwaysdead.plg
+```
+
+Requires Unraid 7.0 or newer.
+
+## Building
+
+`build.sh` builds the Go program, builds a static [fio](https://github.com/axboe/fio) (Unraid doesn't ship it) and
+packs `dist/notalwaysdead-<version>.txz`. fio is GPL-2.0; its license and source link are in the package under
+`licenses/`.
+
+## License
+
+MIT for this plugin. fio is GPL-2.0, by Jens Axboe and contributors.

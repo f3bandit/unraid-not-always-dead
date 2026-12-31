@@ -1,0 +1,52 @@
+<?xml version='1.0' standalone='yes'?>
+<!DOCTYPE PLUGIN [
+<!ENTITY name      "notalwaysdead">
+<!ENTITY author    "f3bandit">
+<!ENTITY version   "2026.12.30">
+<!ENTITY github    "f3bandit/unraid-not-always-dead">
+<!ENTITY pluginURL "https://raw.githubusercontent.com/&github;/main/notalwaysdead.plg">
+<!ENTITY pkgURL    "https://github.com/&github;/releases/download/&version;/&name;-&version;.txz">
+<!ENTITY pkgSHA    "7c99d60127ccc971dc248bc3ee39068688df2ebc91b0cc622b38ac2e9b238a21">
+<!ENTITY pkg       "/boot/config/plugins/&name;">
+]>
+<PLUGIN name="&name;" author="&author;" version="&version;" min="7.0.0" pluginURL="&pluginURL;" support="https://github.com/&github;/issues">
+
+<CHANGES>
+### 2026.12.30
+- First release: Wendell's (Level1Techs) "The Drive is Not Always Dead" procedure for mechanical drives with bad sectors, as an Unraid page (Tools, Not Always Dead).
+- Check any drive (SMART, extended self-test, kernel log, sector read tests, neighbor probe) without writing to it.
+- Repair or burn in drives Unraid isn't using: rewrite bad sectors with hdparm, full overwrite with fio, extended self-test again, and a verdict.
+- Live progress: which of the guide's 9 steps is running, percent and time left, drive info and serial, SMART at the start compared with now.
+- Reports kept on the flash drive.
+</CHANGES>
+
+<FILE Name="&pkg;/&name;-&version;.txz" Run="upgradepkg --install-new">
+<URL>&pkgURL;</URL>
+<SHA256>&pkgSHA;</SHA256>
+</FILE>
+
+<FILE Run="/bin/bash">
+<INLINE>
+mkdir -p &pkg;/reports
+find &pkg; -maxdepth 1 -name '&name;-*.txz' ! -name '&name;-&version;.txz' -delete
+echo "Not Always Dead &version; installed. Open it from Tools, Not Always Dead."
+</INLINE>
+</FILE>
+
+<FILE Run="/bin/bash" Method="remove">
+<INLINE>
+# stop running jobs (an extended self-test still running on a drive is aborted)
+for f in /var/local/notalwaysdead/*.json; do
+  [ -f "$f" ] || continue
+  pid=$(sed -n 's/.*"pid": *\([0-9]*\).*/\1/p' "$f" | head -1)
+  [ -n "$pid" ] &amp;&amp; grep -q notalwaysdead /proc/$pid/cmdline 2>/dev/null &amp;&amp; kill $pid
+done
+sleep 2
+removepkg &name;-&version; 2>/dev/null
+rm -rf /usr/local/emhttp/plugins/&name; /var/local/notalwaysdead
+rm -f &pkg;/&name;-*.txz
+echo "Not Always Dead removed. Its reports stay in &pkg;/reports."
+</INLINE>
+</FILE>
+
+</PLUGIN>

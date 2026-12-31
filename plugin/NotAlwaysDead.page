@@ -1,0 +1,292 @@
+Menu="UNRAID-OS"
+Title="Not Always Dead"
+Icon="notalwaysdead.png"
+Markdown="false"
+---
+<?php
+/* Not Always Dead: check and repair mechanical drives with bad sectors, following Wendell's
+ * (Level1Techs) guide "Mechanical Drive Bad Sectors: The Drive is Not Always Dead".
+ * Copyright (C) 2026 f3bandit. MIT License. */
+// follow the Phosphor theme's accent colour when that theme is on
+$nadAcc = '#4a9';
+$ph = '/usr/local/emhttp/plugins/phosphor.theme/include/state.php';
+if (is_file($ph)) { require_once $ph; $st = phosphor_theme_state(); if ($st['active']) $nadAcc = sprintf('#%06x', $st['acc']); }
+?>
+<style>
+#nad{max-width:1400px;--nad-acc:<?=$nadAcc?>}
+#nad h3{margin:18px 0 6px;font-size:1.15em}
+#nad .credit{opacity:.8;margin:4px 0 14px}
+#nad table.nad{width:100%;border-collapse:collapse;margin:4px 0 10px}
+#nad table.nad th,#nad table.nad td{padding:5px 8px;text-align:left;border-bottom:1px solid rgba(128,128,128,.25);vertical-align:top}
+#nad table.nad th{font-weight:600;opacity:.85}
+#nad tr.pick{cursor:pointer}#nad tr.pick:hover{background:rgba(128,128,128,.12)}#nad tr.sel{background:rgba(128,128,128,.2)}
+#nad .nad-ok{color:#3c3}#nad .nad-warn{color:#e9a23b}#nad .nad-bad{color:#e55}#nad .dim{opacity:.6}
+#nad .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px 18px;margin:6px 0 12px}
+#nad .grid div b{display:block;font-weight:600;opacity:.7;font-size:.9em}
+#nad .bar{height:8px;background:rgba(128,128,128,.25);border-radius:4px;overflow:hidden;margin:4px 0}
+#nad .bar i{display:block;height:100%;background:var(--nad-acc);width:0;transition:width .5s}
+#nad .bar.big{height:14px}
+#nad .steps{list-style:none;padding:0;margin:4px 0}
+#nad .steps li{display:grid;grid-template-columns:34px 1fr;gap:4px 8px;padding:7px 0;border-bottom:1px solid rgba(128,128,128,.2)}
+#nad .steps .n{font-weight:700;width:26px;height:26px;border-radius:13px;text-align:center;line-height:26px;background:rgba(128,128,128,.25)}
+#nad .steps li.running .n{background:var(--nad-acc);color:#111}#nad .steps li.done .n{background:#3a7a3a;color:#fff}
+#nad .steps li.failed .n{background:#b33;color:#fff}#nad .steps li.skipped{opacity:.55}
+#nad .steps .name{font-weight:600}#nad .steps .desc{opacity:.75;font-size:.92em}#nad .steps .detail{font-size:.95em;margin-top:2px}
+#nad .tag{display:inline-block;font-size:.78em;padding:0 6px;border-radius:8px;border:1px solid currentColor;margin-left:6px;opacity:.8}
+#nad .verdict{padding:10px 12px;border-radius:6px;border:1px solid rgba(128,128,128,.4);margin:8px 0}
+#nad pre.log{white-space:pre-wrap;max-height:300px;overflow:auto;font-size:12px;padding:6px;border:1px solid rgba(128,128,128,.3)}
+#nad .controls label{margin-right:14px}
+#nad .controls input[type=text]{width:200px}
+#nad .why{margin:6px 0}
+#nad .nad-danger{border:2px solid #e55;border-radius:6px;padding:10px 12px;margin:10px 0;background:rgba(229,85,85,.08)}
+#nad .nad-danger b{color:#e55}
+#nad button.nad-go-danger{background:#b33!important;color:#fff!important;border-color:#b33!important}
+#nad button:disabled{opacity:.45;cursor:not-allowed}
+#nad td.nw{white-space:nowrap}
+</style>
+
+<div id="nad">
+<div class="credit">Based on Wendell's guide at Level1Techs,
+<a href="https://forum.level1techs.com/t/mechanical-drive-bad-sectors-the-drive-is-not-always-dead-a-primer/255113" target="_blank">Mechanical Drive Bad Sectors: The Drive is Not Always Dead</a>.
+All credit for the procedure goes to Wendell and <a href="https://level1techs.com" target="_blank">Level1Techs</a>.</div>
+
+<h3>Drives</h3>
+<table class="nad" id="nad-disks"><thead><tr><th>Device</th><th>Model</th><th>Serial</th><th>Size</th><th>Temp</th><th>Unraid</th>
+<th title="Reallocated / Pending / Reported uncorrectable sectors">Bad sectors <span class="dim">R/P/U</span></th><th>Last extended test</th><th>Job</th></tr></thead>
+<tbody><tr><td colspan="9" class="dim">Reading drives…</td></tr></tbody></table>
+<div class="dim">Click a drive to check or repair it. Sleeping drives are not woken up for this list. Writing steps are only allowed on spinning drives that are not assigned in Unraid (array, parity, pool, boot or flash) and not mounted.</div>
+
+<div id="nad-drive" style="display:none">
+<h3 id="nad-title"></h3>
+<div class="grid" id="nad-info"></div>
+
+<div id="nad-start" class="controls">
+ <div><b>What to do</b></div>
+ <label><input type="radio" name="nad-plan" value="check" checked> Check only <span class="dim">(reads only: steps 1, 2, 3, 4, 6, 9)</span></label><br>
+ <label><input type="radio" name="nad-plan" value="repair"> Check and repair <span class="dim">(rewrites bad sectors; full overwrite when the guide calls for it)</span></label><br>
+ <label><input type="radio" name="nad-plan" value="burnin"> New drive burn-in <span class="dim">(extended test, full overwrite, extended test again)</span></label>
+ <div id="nad-repairopts" style="margin-top:8px;display:none">
+  <label>Full overwrite: <select id="nad-fill"><option value="auto">only if still needed (as the guide says)</option><option value="always">always</option><option value="never">never</option></select></label>
+  <label>Neighbors to probe each side: <input type="number" id="nad-span" value="100" min="1" max="1000" style="width:70px"></label>
+  <div class="nad-danger">
+   <b>WARNING: this writes to the drive.</b>
+   <span id="nad-dangertext"></span>
+   Copy off anything you need from this drive first. This cannot be undone.
+   <label style="display:block;margin-top:8px"><input type="checkbox" id="nad-ack"> I understand this will write to <b id="nad-ackdrive"></b> and may erase data on it.</label>
+   <label style="display:block;margin-top:6px">Type this drive's serial number to confirm: <input type="text" id="nad-confirm" autocomplete="off" spellcheck="false"></label>
+  </div>
+ </div>
+ <div id="nad-locked" class="nad-warn" style="margin-top:6px;display:none"></div>
+ <div style="margin-top:8px"><button type="button" id="nad-go" onclick="nadStart()">Start</button></div>
+</div>
+
+<div id="nad-job" style="display:none">
+ <div id="nad-jobhead"></div>
+ <div class="bar big"><i id="nad-overall"></i></div>
+ <div id="nad-jobbtns"><button type="button" id="nad-stop" onclick="nadStop()">Stop</button><button type="button" id="nad-clear" onclick="nadClear()">Clear and start over</button></div>
+ <div id="nad-verdict"></div>
+ <h3>Steps</h3>
+ <ul class="steps" id="nad-steps"></ul>
+ <h3>SMART: start of job vs now</h3>
+ <table class="nad" id="nad-smart"></table>
+ <div id="nad-sus"></div>
+ <h3>Log</h3>
+ <pre class="log" id="nad-log"></pre>
+</div>
+</div>
+
+<h3>Saved reports</h3>
+<div class="dim">Kept on the flash drive in /boot/config/plugins/notalwaysdead/reports.</div>
+<table class="nad" id="nad-reports"><tbody><tr><td class="dim">None yet.</td></tr></tbody></table>
+</div>
+
+<script>
+var nadDisks = [], nadSel = null, nadTimer = null, nadViewing = null;
+var nadAttr = {5:'Reallocated sectors',187:'Reported uncorrectable',197:'Pending sectors',198:'Offline uncorrectable',194:'Temperature (°C)'};
+var nadPlans = {check:'Check only', repair:'Check and repair', burnin:'New drive burn-in'};
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+function size(b){ if(!b) return ''; if(b>=1e12) return (b/1e12).toFixed(1)+' TB'; if(b>=1e9) return Math.round(b/1e9)+' GB'; return Math.round(b/1e6)+' MB'; }
+function nadPost(d, cb){ d.csrf_token = csrf_token; $.post('/plugins/notalwaysdead/include/action.php', d, function(r){
+  if(r && r.ok===false && r.error) swal('Not Always Dead', r.error, 'error'); if(cb) cb(r||{}); }, 'json')
+  .fail(function(x){ swal('Not Always Dead', 'No answer from the server: '+esc(x.responseText||x.statusText).slice(0,300), 'error'); }); }
+
+function lastTest(s){
+  if(!s || !s.ok) return '<span class="dim">'+esc(s&&s.error?'asleep or unreadable':'')+'</span>';
+  if(s.test_running) return '<span class="nad-warn">running, '+s.test_remaining_percent+'% left</span>';
+  var t = (s.last_tests||[]).filter(function(x){return /xtended/.test(x.type);})[0];
+  if(!t) return '<span class="dim">none logged</span>';
+  var c = t.passed?'nad-ok':(t.aborted?'nad-warn':'nad-bad');
+  return '<span class="'+c+'">'+esc(t.status)+'</span> <span class="dim">at '+t.hours+' h</span>';
+}
+function attrs(s){
+  if(!s || !s.ok || !s.attrs || s.attrs[5]===undefined) return '<span class="dim">–</span>';
+  var a=s.attrs, f=function(v){ return '<span class="'+(v>0?'nad-bad':'nad-ok')+'">'+v+'</span>'; };
+  return f(a[5])+' / '+f(a[197])+' / '+f(a[187]);
+}
+function jobCell(j){
+  if(!j) return '<span class="dim">–</span>';
+  if(j.state==='running') return '<span class="nad-warn">Step '+j.step+': '+esc(j.step_name)+(j.progress>=0?' ('+Math.floor(j.progress)+'%)':'')+'</span>';
+  if(j.state==='done') return '<span class="'+(/^Healthy/.test(j.verdict)?'nad-ok':(/^Replace/.test(j.verdict)?'nad-bad':'nad-warn'))+'">'+esc(j.verdict.split(':')[0])+'</span>';
+  return '<span class="nad-warn">'+esc(j.state)+'</span>';
+}
+function nadList(){
+  nadPost({do:'list'}, function(r){
+    if(!r.disks) return;
+    nadDisks = r.disks;
+    var h='';
+    r.disks.forEach(function(d){
+      var s=d.smart;
+      h+='<tr class="pick'+(nadSel===d.serial?' sel':'')+'" onclick="nadPick(\''+esc(d.serial)+'\',\''+esc(d.dev)+'\')">'+
+        '<td>'+esc(d.dev)+'</td><td>'+esc(d.model)+'</td><td>'+esc(d.serial||'?')+'</td><td>'+size(d.size_bytes)+'</td>'+
+        '<td>'+(s&&s.ok&&s.temp_c?s.temp_c+'°C':'<span class="dim">–</span>')+'</td>'+
+        '<td>'+(d.assignment?esc(d.assignment):'<span class="dim">unassigned</span>')+'</td>'+
+        '<td>'+attrs(s)+'</td><td>'+lastTest(s)+'</td><td>'+jobCell(d.job)+'</td></tr>';
+    });
+    $('#nad-disks tbody').html(h||'<tr><td colspan="9">No drives found.</td></tr>');
+    if(nadSel) nadShowInfo();
+  });
+}
+function nadDisk(){ return nadDisks.filter(function(d){ return (nadSel && d.serial===nadSel) || (!nadSel && d.dev===nadViewing); })[0]; }
+function nadPick(serial, dev){
+  if(!serial){ swal('Not Always Dead','This drive has no serial number, so it cannot be identified safely.','warning'); return; }
+  nadSel = serial; nadViewing = dev;
+  $('#nad-disks tr.pick').removeClass('sel');
+  $('#nad-disks tr.pick').filter(function(){ return $(this).children().eq(2).text()===serial; }).addClass('sel');
+  $('#nad-confirm').val(''); $('#nad-ack').prop('checked',false);
+  $('input[name=nad-plan][value=check]').prop('checked',true);
+  $('#nad-drive').show(); nadShowInfo(); nadStatus();
+}
+function nadShowInfo(){
+  var d = nadDisk(); if(!d) return;
+  var s = d.smart||{};
+  $('#nad-title').text(d.model+'  ('+d.dev+', serial '+d.serial+')');
+  var g = [['Model',d.model],['Serial',d.serial],['Firmware',s.firmware],['Capacity',size(s.capacity_bytes||d.size_bytes)],
+    ['Sectors',s.logical_block?(s.logical_block+' bytes logical / '+s.physical_block+' physical'):''],['Speed',s.rpm?s.rpm+' rpm':''],
+    ['Temperature',s.temp_c?s.temp_c+'°C':''],['Powered on',s.power_on_hours?s.power_on_hours+' h ('+(s.power_on_hours/8766).toFixed(1)+' years)':''],
+    ['SMART health',s.passed===true?'<span class="nad-ok">PASSED</span>':(s.passed===false?'<span class="nad-bad">FAILED</span>':'')],
+    ['Extended test time',s.long_test_minutes?(s.long_test_minutes>=120?Math.floor(s.long_test_minutes/60)+' h '+(s.long_test_minutes%60)+' min':s.long_test_minutes+' min'):''],
+    ['Unraid',d.assignment?esc(d.assignment):'unassigned'],['Connection',d.transport]];
+  $('#nad-info').html(g.filter(function(x){return x[1];}).map(function(x){ return '<div><b>'+x[0]+'</b>'+(x[0]==='SMART health'||x[0]==='Unraid'?x[1]:esc(x[1]))+'</div>'; }).join(''));
+  if(!d.writable){
+    $('#nad-locked').show().text('Only a check can run on this drive: '+d.why_not+'.');
+    $('input[name=nad-plan][value=repair],input[name=nad-plan][value=burnin]').prop('disabled',true);
+    $('input[name=nad-plan][value=check]').prop('checked',true);
+  } else {
+    $('#nad-locked').hide();
+    $('input[name=nad-plan]').prop('disabled',false);
+  }
+  nadPlanChanged();
+}
+function nadPlanChanged(){
+  var p = $('input[name=nad-plan]:checked').val(), d = nadDisk();
+  $('#nad-repairopts').toggle(p!=='check');
+  $('#nad-fill').prop('disabled', p==='burnin');
+  if(p==='burnin') $('#nad-fill').val('always');
+  if(d) $('#nad-ackdrive').text(d.dev+' ('+d.model+', serial '+d.serial+')');
+  var erase = p==='burnin' || $('#nad-fill').val()==='always';
+  $('#nad-dangertext').text(erase ? 'The whole drive will be overwritten with zeros: everything on it will be erased.'
+    : 'Bad sectors are overwritten with zeros, and if errors remain the whole drive is overwritten (erasing everything on it).');
+  $('#nad-go').text(p==='check' ? 'Start check' : (p==='burnin' ? 'Start burn-in (erases drive)' : 'Start repair (writes to drive)'))
+    .toggleClass('nad-go-danger', p!=='check');
+  nadGoState();
+}
+function nadGoState(){
+  var p = $('input[name=nad-plan]:checked').val(), d = nadDisk();
+  var ok = p==='check' || (d && $('#nad-ack').is(':checked') && $.trim($('#nad-confirm').val())===d.serial);
+  $('#nad-go').prop('disabled', !ok);
+}
+$(document).on('input change','#nad-confirm,#nad-ack,#nad-fill',function(){ if(this.id==='nad-fill') nadPlanChanged(); else nadGoState(); });
+$(document).on('change','input[name=nad-plan]',nadPlanChanged);
+
+function nadStart(){
+  var p = $('input[name=nad-plan]:checked').val(), d = nadDisk();
+  if(!d) return;
+  var go = function(){ nadPost({do:'start', serial:d.serial, plan:p, fill:$('#nad-fill').val(), span:$('#nad-span').val(), ack:$('#nad-ack').is(':checked')?'1':'0', confirm:$.trim($('#nad-confirm').val())},
+    function(r){ if(r.ok){ nadStatus(); nadList(); } }); };
+  if(p==='check'){ go(); return; }
+  if(!$('#nad-ack').is(':checked') || $.trim($('#nad-confirm').val())!==d.serial){ swal('Not Always Dead','Tick the box and type the serial number shown for this drive ('+d.serial+') to confirm.','warning'); return; }
+  var erase = p==='burnin' || $('#nad-fill').val()==='always';
+  swal({title:'Last chance: '+(erase?'ERASE ':'WRITE TO ')+d.dev+'?',
+    text:nadPlans[p]+' on '+d.model+', serial '+d.serial+', '+size(d.size_bytes)+'.\n\n'+(erase?'Everything on this drive will be erased.':'Bad sectors will be zeroed, and the whole drive overwritten if errors remain.')+'\n\nThis cannot be undone.',
+    type:'warning', showCancelButton:true, confirmButtonColor:'#b33', confirmButtonText:(erase?'Yes, erase it':'Yes, write to it'), cancelButtonText:'Cancel', closeOnConfirm:true},
+    function(ok){ if(ok) go(); });
+}
+function nadStop(){ var d=nadDisk(); if(d) swal({title:'Stop this job?',text:'A running self-test is aborted too. You can start again later.',type:'warning',showCancelButton:true,confirmButtonText:'Stop'},
+  function(ok){ if(ok) nadPost({do:'stop', serial:d.serial}, function(){ setTimeout(nadStatus,1500); }); }); }
+function nadClear(){ var d=nadDisk(); if(d) nadPost({do:'clear', serial:d.serial}, function(){ nadStatus(); nadList(); }); }
+
+function stepHtml(s, j){
+  var tag = s.destructive?'<span class="tag">writes</span>':'';
+  var bar = s.status==='running'&&s.progress>=0?'<div class="bar"><i style="width:'+s.progress.toFixed(1)+'%"></i></div>':'';
+  return '<li class="'+esc(s.status)+'"><div class="n">'+(s.status==='done'?'✓':(s.status==='failed'?'!':s.n))+'</div><div>'+
+    '<div class="name">'+esc(s.name)+tag+' <span class="dim">'+esc(s.status==='pending'?'':s.status)+'</span></div>'+
+    '<div class="desc">'+esc(s.desc)+'</div>'+(s.detail?'<div class="detail">'+esc(s.detail)+'</div>':'')+bar+'</div></li>';
+}
+function nadRenderJob(j, log, fromReport){
+  $('#nad-start').toggle(!fromReport && (!j || j.state!=='running'));
+  if(!j){ $('#nad-job').hide(); return; }
+  $('#nad-job').show();
+  var running = j.state==='running';
+  var steps = j.steps||[], done = steps.filter(function(s){return s.status==='done'||s.status==='skipped';}).length;
+  var cur = steps[j.step-1], part = cur&&cur.status==='running'&&cur.progress>0?cur.progress/100:0;
+  var pct = j.state==='done'?100:Math.min(100,(done+part)*100/steps.length);
+  $('#nad-overall').css('width',pct.toFixed(1)+'%');
+  var st = {running:'<span class="nad-warn">Running</span>',done:'<span class="nad-ok">Finished</span>',failed:'<span class="nad-bad">Failed</span>',
+    stopped:'<span class="nad-warn">Stopped</span>',interrupted:'<span class="nad-warn">Interrupted (the server restarted or the job was killed)</span>',starting:'Starting'}[j.state]||esc(j.state);
+  $('#nad-jobhead').html('<b>'+esc(nadPlans[j.plan]||j.plan)+'</b> on '+esc(j.model)+' (serial '+esc(j.serial)+'): '+st+
+    (running&&cur?' — step '+j.step+' of 9, '+esc(cur.name):'')+' <span class="dim">started '+esc(j.started)+(j.ended?', ended '+esc(j.ended):'')+'</span>'+
+    (j.error?'<div class="nad-bad">'+esc(j.error)+'</div>':''));
+  $('#nad-stop').toggle(running && !fromReport); $('#nad-clear').toggle(!running && !fromReport);
+  if(j.verdict){
+    var c = /^Healthy/.test(j.verdict)?'nad-ok':(/^Replace/.test(j.verdict)?'nad-bad':'nad-warn');
+    $('#nad-verdict').html('<div class="verdict"><b class="'+c+'">'+esc(j.verdict)+'</b><ul class="why">'+(j.verdict_why||[]).map(function(w){return '<li>'+esc(w)+'</li>';}).join('')+'</ul></div>');
+  } else $('#nad-verdict').html('');
+  $('#nad-steps').html(steps.map(function(s){return stepHtml(s,j);}).join(''));
+  var b=j.baseline, c2=j.current, h='<tr><th>Attribute</th><th>Start of job</th><th>Now</th>'+(j.previous_report_attrs?'<th>Last report ('+esc(j.previous_report_date)+')</th>':'')+'</tr>';
+  [5,197,198,187,194].forEach(function(id){
+    var v0=b&&b.attrs?b.attrs[id]:undefined, v1=c2&&c2.attrs?c2.attrs[id]:undefined, vp=j.previous_report_attrs?j.previous_report_attrs[id]:undefined;
+    if(v0===undefined && v1===undefined) return;
+    var cls = id===194?'':((v1>(v0||0))?'nad-bad':(v1>0?'nad-warn':'nad-ok'));
+    h+='<tr><td>'+id+' '+nadAttr[id]+'</td><td>'+(v0===undefined?'–':v0)+'</td><td class="'+cls+'">'+(v1===undefined?'–':v1)+'</td>'+(j.previous_report_attrs?'<td>'+(vp===undefined?'–':vp)+'</td>':'')+'</tr>';
+  });
+  $('#nad-smart').html(h);
+  var sus=j.suspects||[];
+  if(sus.length){
+    var sh='<h3>Sectors looked at</h3><div class="dim">'+(j.neighbors_probed||0)+' neighbor LBAs probed; only problem sectors are listed.</div><table class="nad"><tr><th>LBA</th><th>Found by</th><th>Result</th><th>Read time</th></tr>';
+    sus.slice(0,300).forEach(function(s){
+      var c={ok:'nad-ok',fixed:'nad-ok',slow:'nad-warn',bad:'nad-bad','still-bad':'nad-bad'}[s.status]||'';
+      sh+='<tr><td>'+s.lba+'</td><td>'+esc(s.source)+'</td><td class="'+c+'">'+esc(s.status)+'</td><td>'+(s.read_ms?s.read_ms+' ms':'')+'</td></tr>';
+    });
+    $('#nad-sus').html(sh+'</table>'+(sus.length>300?'<div class="dim">… and '+(sus.length-300)+' more in the report.</div>':''));
+  } else $('#nad-sus').html('');
+  var el=$('#nad-log'), atEnd = el[0].scrollHeight-el.scrollTop()-el.outerHeight()<30;
+  el.text((log||[]).join('\n')); if(atEnd) el.scrollTop(el[0].scrollHeight);
+}
+function nadStatus(){
+  clearTimeout(nadTimer);
+  var d = nadDisk(); if(!d) return;
+  nadPost({do:'status', serial:d.serial}, function(r){
+    nadRenderJob(r.job, r.log, false);
+    if(r.job && (r.job.state==='running'||r.job.state==='starting')) nadTimer = setTimeout(nadStatus, 4000);
+  });
+}
+function nadReports(){
+  nadPost({do:'reports'}, function(r){
+    var rs=r.reports||[];
+    if(!rs.length){ $('#nad-reports tbody').html('<tr><td class="dim">None yet.</td></tr>'); return; }
+    $('#nad-reports tbody').html('<tr><th>Ended</th><th>Drive</th><th>Serial</th><th>What</th><th>Result</th></tr>'+rs.map(function(x){
+      return '<tr class="pick" onclick="nadOpenReport(\''+esc(x.file)+'\')"><td>'+esc(x.ended)+'</td><td>'+esc(x.model)+'</td><td>'+esc(x.serial)+'</td><td>'+esc(nadPlans[x.plan]||x.plan)+'</td><td>'+esc(x.verdict||x.state)+'</td></tr>';
+    }).join(''));
+  });
+}
+function nadOpenReport(f){
+  clearTimeout(nadTimer);
+  nadPost({do:'report', file:f}, function(r){ if(!r.job) return;
+    nadSel=null; nadViewing=null; $('#nad-disks tr.pick').removeClass('sel');
+    $('#nad-drive').show(); $('#nad-title').text('Report: '+r.job.model+' (serial '+r.job.serial+')'); $('#nad-info').html(''); $('#nad-locked').hide();
+    nadRenderJob(r.job, r.log, true);
+    $('html,body').animate({scrollTop:$('#nad-drive').offset().top-60},200);
+  });
+}
+$(function(){ nadList(); nadReports(); setInterval(nadList, 30000); setInterval(nadReports, 60000); });
+</script>
