@@ -2,16 +2,19 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name      "notalwaysdead">
 <!ENTITY author    "f3bandit">
-<!ENTITY version   "2026.12.30b">
+<!ENTITY version   "2026.12.30c">
 <!ENTITY github    "f3bandit/unraid-not-always-dead">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/&github;/main/notalwaysdead.plg">
 <!ENTITY pkgURL    "https://github.com/&github;/releases/download/&version;/&name;-&version;.txz">
-<!ENTITY pkgSHA    "97f0d4eea02325970d9fc3034e99e8091bb831211fbe8ff736845e0185134128">
+<!ENTITY pkgSHA    "e2cf2db7ce9f59f4c1a8fa48db5cfc046efa14d55312166dd915d840609bdaf6">
 <!ENTITY pkg       "/boot/config/plugins/&name;">
 ]>
 <PLUGIN name="&name;" author="&author;" version="&version;" min="7.0.0" pluginURL="&pluginURL;" support="https://github.com/&github;/issues">
 
 <CHANGES>
+### 2026.12.30c
+- Status colours (green, amber, red) adjusted so they read well on Unraid's light themes (White, Azure) as well as the dark ones.
+
 ### 2026.12.30b
 - About section on the page: what the app does, the steps it runs, and what it is based on (Wendell's Level1Techs guide), with credits.
 

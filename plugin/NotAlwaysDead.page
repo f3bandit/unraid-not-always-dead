@@ -20,7 +20,7 @@ if (is_file($ph)) { require_once $ph; $st = phosphor_theme_state(); if ($st['act
 #nad table.nad th,#nad table.nad td{padding:5px 8px;text-align:left;border-bottom:1px solid rgba(128,128,128,.25);vertical-align:top}
 #nad table.nad th{font-weight:600;opacity:.85}
 #nad tr.pick{cursor:pointer}#nad tr.pick:hover{background:rgba(128,128,128,.12)}#nad tr.sel{background:rgba(128,128,128,.2)}
-#nad .nad-ok{color:#3c3}#nad .nad-warn{color:#e9a23b}#nad .nad-bad{color:#e55}#nad .dim{opacity:.6}
+#nad .nad-ok{color:#23a344}#nad .nad-warn{color:#d98a12}#nad .nad-bad{color:#e04848}#nad .dim{opacity:.6}
 #nad .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px 18px;margin:6px 0 12px}
 #nad .grid div b{display:block;font-weight:600;opacity:.7;font-size:.9em}
 #nad .bar{height:8px;background:rgba(128,128,128,.25);border-radius:4px;overflow:hidden;margin:4px 0}
