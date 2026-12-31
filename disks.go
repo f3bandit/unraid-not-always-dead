@@ -101,6 +101,19 @@ func mounts() map[string][]string {
 		}
 		out[dev] = append(out[dev], fs[1])
 	}
+	// swap partitions are in use too, though they don't appear in /proc/mounts
+	if b, err := os.ReadFile("/proc/swaps"); err == nil {
+		for _, l := range strings.Split(string(b), "\n")[1:] {
+			fs := strings.Fields(l)
+			if len(fs) > 0 && strings.HasPrefix(fs[0], "/dev/") {
+				dev := filepath.Base(fs[0])
+				if r, err := filepath.EvalSymlinks(fs[0]); err == nil {
+					dev = filepath.Base(r)
+				}
+				out[dev] = append(out[dev], "swap")
+			}
+		}
+	}
 	return out
 }
 

@@ -11,14 +11,6 @@ import (
 // Attributes Wendell watches, plus 198 (offline uncorrectable) and temperature.
 var watchedAttrs = []int{5, 187, 197, 198, 194}
 
-var attrNames = map[int]string{
-	5:   "Reallocated sectors",
-	187: "Reported uncorrectable",
-	197: "Pending sectors",
-	198: "Offline uncorrectable",
-	194: "Temperature",
-}
-
 type SmartSummary struct {
 	OK            bool          `json:"ok"` // smartctl could read the drive
 	Error         string        `json:"error,omitempty"`
@@ -48,10 +40,12 @@ type SelfTest struct {
 	LBA    *int64 `json:"lba,omitempty"`
 	// aborted or interrupted: not a result either way
 	Aborted bool `json:"aborted"`
+	// still running: not a result yet
+	InProgress bool `json:"in_progress"`
 }
 
-// Failed reports a self-test that ran and found a problem.
-func (t SelfTest) Failed() bool { return !t.Passed && !t.Aborted }
+// Failed reports a self-test that ran to the end and found a problem.
+func (t SelfTest) Failed() bool { return !t.Passed && !t.Aborted && !t.InProgress }
 
 type smartJSON struct {
 	Smartctl struct {
@@ -135,8 +129,6 @@ func smartctlJSON(dev string, args ...string) (*smartJSON, []byte, error) {
 	return &s, out, nil // smartctl exits non-zero for warnings; the JSON is still valid
 }
 
-func smartSummary(dev string) *SmartSummary { return smartSummaryOpt(dev, true) }
-
 // smartSummaryOpt reads SMART; noWake leaves a sleeping drive asleep (for the drive list).
 func smartSummaryOpt(dev string, noWake bool) *SmartSummary {
 	args := []string{"-x"}
@@ -201,7 +193,8 @@ func smartSummaryOpt(dev string, noWake bool) *SmartSummary {
 		}
 		sum.LastTests = append(sum.LastTests, SelfTest{Type: t.Type.String, Status: t.Status.String,
 			Passed: t.Status.Passed && !strings.Contains(t.Status.String, "progress"), Hours: t.LifetimeHours, LBA: t.LBA,
-			Aborted: strings.Contains(t.Status.String, "borted") || strings.Contains(t.Status.String, "nterrupted")})
+			InProgress: strings.Contains(t.Status.String, "progress"),
+			Aborted:    strings.Contains(t.Status.String, "borted") || strings.Contains(t.Status.String, "nterrupted")})
 	}
 	return sum
 }

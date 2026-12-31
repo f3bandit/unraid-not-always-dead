@@ -2,16 +2,24 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name      "notalwaysdead">
 <!ENTITY author    "f3bandit">
-<!ENTITY version   "2026.12.30">
+<!ENTITY version   "2026.12.30a">
 <!ENTITY github    "f3bandit/unraid-not-always-dead">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/&github;/main/notalwaysdead.plg">
 <!ENTITY pkgURL    "https://github.com/&github;/releases/download/&version;/&name;-&version;.txz">
-<!ENTITY pkgSHA    "7c99d60127ccc971dc248bc3ee39068688df2ebc91b0cc622b38ac2e9b238a21">
+<!ENTITY pkgSHA    "2002a6dd3c9d4b897bc78011867a1ce83252c473edb69c83197e2018dcd53e3e">
 <!ENTITY pkg       "/boot/config/plugins/&name;">
 ]>
 <PLUGIN name="&name;" author="&author;" version="&version;" min="7.0.0" pluginURL="&pluginURL;" support="https://github.com/&github;/issues">
 
 <CHANGES>
+### 2026.12.30a
+- Fixed: an extended self-test that ended before the first status check (a quick failure) was not noticed until the time limit, about 3x the drive's estimate.
+- Fixed: a self-test still in progress was counted as failed.
+- Sectors that only read slowly are now rewritten too (Wendell: a slow read is a sector on its way out), and neighbors that are only slow are repaired.
+- Check only no longer reports "Healthy" when it found unreadable sectors: it says "Problems found" and lists them.
+- A second job can no longer be started on a drive while the first is still starting; a job that never started shows as interrupted.
+- Drives with a partition in use as swap can only be checked.
+
 ### 2026.12.30
 - First release: Wendell's (Level1Techs) "The Drive is Not Always Dead" procedure for mechanical drives with bad sectors, as an Unraid page (Tools, Not Always Dead).
 - Check any drive (SMART, extended self-test, kernel log, sector read tests, neighbor probe) without writing to it.

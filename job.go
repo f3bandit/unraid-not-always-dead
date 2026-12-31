@@ -109,6 +109,11 @@ func loadJob(serial string) (*Job, error) {
 	if j.State == "running" && !pidAlive(j.PID) {
 		j.State = "interrupted"
 	}
+	if j.State == "starting" {
+		if t, err := time.ParseInLocation("2006-01-02 15:04:05", j.Updated, time.Local); err == nil && time.Since(t) > time.Minute {
+			j.State = "interrupted"
+		}
+	}
 	return &j, nil
 }
 
@@ -286,14 +291,13 @@ func (r *runner) steps() error {
 	}
 
 	// 2. extended self-test
-	passed, lba, err := r.longTest(2)
+	_, lba, err := r.longTest(2)
 	if err != nil || r.cancelled() {
 		return err
 	}
 	if lba != nil {
 		r.addSuspect(*lba, "self-test")
 	}
-	_ = passed
 
 	// 3. kernel log
 	r.begin(3)
@@ -324,10 +328,12 @@ func (r *runner) steps() error {
 		r.finish(4, "done", fmt.Sprintf("%d of %d suspect sector(s) unreadable", bad, len(j.Suspects)))
 	}
 
-	// 5. rewrite bad sectors
+	weak := r.count("", "slow")
+
+	// 5. rewrite bad sectors (and ones that only read slowly)
 	if !repairing {
 		r.skip(5, "read-only check")
-	} else if bad == 0 {
+	} else if bad == 0 && weak == 0 {
 		r.skip(5, "no bad sectors to rewrite")
 	} else {
 		r.begin(5)
@@ -347,7 +353,7 @@ func (r *runner) steps() error {
 			centers = append(centers, s.LBA)
 		}
 	}
-	nbBad := 0
+	nbBad, nbFix := 0, 0
 	if len(centers) == 0 {
 		r.skip(6, "no bad sectors, so no neighbors to probe")
 	} else {
@@ -356,17 +362,18 @@ func (r *runner) steps() error {
 		if r.cancelled() {
 			return nil
 		}
+		nbFix = nbBad + r.count("neighbor", "slow")
 		r.finish(6, "done", fmt.Sprintf("probed %d neighbor LBA(s): %d bad, %d slow", j.Probed, nbBad, r.count("neighbor", "slow")))
 	}
 
 	// 7. repair neighbors + long test again
 	if !repairing {
 		r.skip(7, "read-only check")
-	} else if nbBad == 0 && bad == 0 {
+	} else if nbFix == 0 && bad == 0 && weak == 0 {
 		r.skip(7, "nothing to repair")
 	} else {
 		r.begin(7)
-		if nbBad > 0 {
+		if nbFix > 0 {
 			if err := r.rewriteBad(7, "bad"); err != nil {
 				r.finish(7, "failed", err.Error())
 				return err

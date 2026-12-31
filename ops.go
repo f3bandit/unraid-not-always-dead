@@ -81,6 +81,7 @@ func (r *runner) longTestOnce(n, try int) (*SelfTest, error) {
 			r.finish(n, "failed", "could not start the self-test")
 			return nil, fmt.Errorf("smartctl -t long: %s", strings.TrimSpace(lastLine(out)))
 		}
+		sawRunning = true // started: the next time it isn't running, it has ended
 	}
 	est := cur.LongTestMin
 	if est <= 0 {
@@ -435,6 +436,14 @@ func (r *runner) verdict() {
 		bad = true
 		why = append(why, fmt.Sprintf("%d sector(s) could not be repaired", n))
 	}
+	if n := r.count("", "bad"); n > 0 {
+		bad = true
+		why = append(why, fmt.Sprintf("%d unreadable sector(s) found: unassign the drive and run Check and repair", n))
+	}
+	if n := r.count("", "slow") - r.count("neighbor", "slow"); n > 0 {
+		warn = true
+		why = append(why, fmt.Sprintf("%d sector(s) read slowly", n))
+	}
 	if b != nil {
 		if d := c.Attrs[5] - b.Attrs[5]; d > 0 {
 			warn = true
@@ -459,6 +468,8 @@ func (r *runner) verdict() {
 		why = append(why, fmt.Sprintf("%d neighboring sector(s) read slowly", r.count("neighbor", "slow")))
 	}
 	switch {
+	case bad && j.Plan == "check":
+		j.Verdict = "Problems found: see below"
 	case bad:
 		j.Verdict = "Replace: the drive could not be made healthy"
 	case warn:

@@ -126,7 +126,7 @@ function attrs(s){
 function jobCell(j){
   if(!j) return '<span class="dim">–</span>';
   if(j.state==='running') return '<span class="nad-warn">Step '+j.step+': '+esc(j.step_name)+(j.progress>=0?' ('+Math.floor(j.progress)+'%)':'')+'</span>';
-  if(j.state==='done') return '<span class="'+(/^Healthy/.test(j.verdict)?'nad-ok':(/^Replace/.test(j.verdict)?'nad-bad':'nad-warn'))+'">'+esc(j.verdict.split(':')[0])+'</span>';
+  if(j.state==='done') return '<span class="'+(/^Healthy/.test(j.verdict)?'nad-ok':(/^(Replace|Problems)/.test(j.verdict)?'nad-bad':'nad-warn'))+'">'+esc(j.verdict.split(':')[0])+'</span>';
   return '<span class="nad-warn">'+esc(j.state)+'</span>';
 }
 function nadList(){
@@ -238,7 +238,7 @@ function nadRenderJob(j, log, fromReport){
     (j.error?'<div class="nad-bad">'+esc(j.error)+'</div>':''));
   $('#nad-stop').toggle(running && !fromReport); $('#nad-clear').toggle(!running && !fromReport);
   if(j.verdict){
-    var c = /^Healthy/.test(j.verdict)?'nad-ok':(/^Replace/.test(j.verdict)?'nad-bad':'nad-warn');
+    var c = /^Healthy/.test(j.verdict)?'nad-ok':(/^(Replace|Problems)/.test(j.verdict)?'nad-bad':'nad-warn');
     $('#nad-verdict').html('<div class="verdict"><b class="'+c+'">'+esc(j.verdict)+'</b><ul class="why">'+(j.verdict_why||[]).map(function(w){return '<li>'+esc(w)+'</li>';}).join('')+'</ul></div>');
   } else $('#nad-verdict').html('');
   $('#nad-steps').html(steps.map(function(s){return stepHtml(s,j);}).join(''));

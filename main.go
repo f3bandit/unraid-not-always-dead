@@ -107,7 +107,7 @@ func start(serial, plan, fillMode, spanS, typed string) {
 	if err != nil {
 		fail(err.Error())
 	}
-	if j, err := loadJob(serial); err == nil && j.State == "running" {
+	if j, err := loadJob(serial); err == nil && (j.State == "running" || j.State == "starting") {
 		fail("a job is already running on this drive")
 	}
 	if plan == "burnin" {
