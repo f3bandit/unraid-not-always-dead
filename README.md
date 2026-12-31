@@ -8,7 +8,40 @@ runs those steps for you on Unraid and shows where it is.
 
 Use it on a drive that dropped out of the array with read errors, or on a new drive before you trust it with data.
 
-## What it does
+## About
+
+**What it does.** Not Always Dead checks mechanical hard drives for bad sectors and repairs them when it can. A
+drive that throws read errors, or gets kicked out of the array, is not always dead. Often it has a few sectors it
+can no longer read (shown in SMART as *pending* sectors). When those sectors are written again, the drive either
+stores the data there successfully or swaps the sector for one of its spares (a *reallocated* sector). After that,
+many drives test clean again and stay that way. Others keep growing new bad sectors, and those should be replaced.
+
+**How it works.** The app runs the guide's steps for you, one after another, and shows where it is:
+
+1. Reads the drive's SMART data as a baseline to compare against at the end.
+2. Runs the drive's extended self-test, which reads the whole surface and logs the first bad sector it finds.
+3. Looks in the kernel log for read errors that name sectors on this drive.
+4. Reads each suspect sector to confirm which are really bad.
+5. Rewrites the bad sectors (repair only) so the drive can fix or remap them.
+6. Reads the sectors around each bad one: bad sectors are often clustered, and a read that is slow is a warning sign.
+7. Rewrites the bad neighbors and runs the extended self-test again (repair only).
+8. If pending or unreadable sectors remain, overwrites the whole drive (repair and burn-in only).
+9. Reads SMART again and compares it with the baseline to give a verdict: healthy, keep an eye on it, or replace.
+
+**Check only** never writes and works on any drive, array disks included. **Check and repair** and **New drive
+burn-in** write to the drive, so they only run on hard drives that Unraid is not using (unassigned and unmounted),
+after a warning, a tickbox, typing the drive's serial number and a final confirmation.
+
+**What it is based on.** The procedure is Wendell's, from Level1Techs:
+[Mechanical Drive Bad Sectors: The Drive is Not Always Dead (A Primer)](https://forum.level1techs.com/t/mechanical-drive-bad-sectors-the-drive-is-not-always-dead-a-primer/255113).
+All credit for it goes to Wendell and [Level1Techs](https://level1techs.com); this app only runs those steps on
+Unraid and shows the progress. It uses [smartmontools](https://www.smartmontools.org) (smartctl) for SMART and
+self-tests, hdparm for single-sector reads and writes, and [fio](https://github.com/axboe/fio) by Jens Axboe for
+the full overwrite, as the guide does.
+
+**Made by** f3bandit.
+
+## Using it
 
 Open **Tools → Not Always Dead**, click a drive, pick what to do and press Start. The page shows the drive's
 model, serial, size, temperature, hours and SMART health, which of the guide's steps is running, its progress and

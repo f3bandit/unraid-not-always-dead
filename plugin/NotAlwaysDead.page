@@ -38,6 +38,10 @@ if (is_file($ph)) { require_once $ph; $st = phosphor_theme_state(); if ($st['act
 #nad .controls label{margin-right:14px}
 #nad .controls input[type=text]{width:200px}
 #nad .why{margin:6px 0}
+#nad .nad-about{margin:0 0 14px;padding:8px 12px;border:1px solid rgba(128,128,128,.35);border-radius:6px}
+#nad .nad-about summary{cursor:pointer;font-weight:600;color:var(--nad-acc)}
+#nad .nad-about p,#nad .nad-about ol{margin:8px 0;line-height:1.45}
+#nad .nad-about ol{padding-left:22px}
 #nad .nad-danger{border:2px solid #e55;border-radius:6px;padding:10px 12px;margin:10px 0;background:rgba(229,85,85,.08)}
 #nad .nad-danger b{color:#e55}
 #nad button.nad-go-danger{background:#b33!important;color:#fff!important;border-color:#b33!important}
@@ -49,6 +53,30 @@ if (is_file($ph)) { require_once $ph; $st = phosphor_theme_state(); if ($st['act
 <div class="credit">Based on Wendell's guide at Level1Techs,
 <a href="https://forum.level1techs.com/t/mechanical-drive-bad-sectors-the-drive-is-not-always-dead-a-primer/255113" target="_blank">Mechanical Drive Bad Sectors: The Drive is Not Always Dead</a>.
 All credit for the procedure goes to Wendell and <a href="https://level1techs.com" target="_blank">Level1Techs</a>.</div>
+
+<details class="nad-about">
+<summary>About Not Always Dead</summary>
+<p><b>What it does.</b> Not Always Dead checks mechanical hard drives for bad sectors and repairs them when it can. A drive that throws read errors, or gets kicked out of the array, is not always dead. Often it has a few sectors it can no longer read (shown in SMART as <i>pending</i> sectors). When those sectors are written again, the drive either stores the data there successfully or swaps the sector for one of its spares (a <i>reallocated</i> sector). After that, many drives test clean again and stay that way. Others keep growing new bad sectors, and those should be replaced.</p>
+<p><b>How it works.</b> The app runs the guide's steps for you, one after another, and shows where it is:</p>
+<ol>
+<li>Reads the drive's SMART data as a baseline to compare against at the end.</li>
+<li>Runs the drive's extended self-test, which reads the whole surface and logs the first bad sector it finds.</li>
+<li>Looks in the kernel log for read errors that name sectors on this drive.</li>
+<li>Reads each suspect sector to confirm which are really bad.</li>
+<li>Rewrites the bad sectors (repair only) so the drive can fix or remap them.</li>
+<li>Reads the sectors around each bad one: bad sectors are often clustered, and a read that is slow is a warning sign.</li>
+<li>Rewrites the bad neighbors and runs the extended self-test again (repair only).</li>
+<li>If pending or unreadable sectors remain, overwrites the whole drive (repair and burn-in only).</li>
+<li>Reads SMART again and compares it with the baseline to give a verdict: healthy, keep an eye on it, or replace.</li>
+</ol>
+<p><b>Check only</b> never writes and works on any drive, array disks included. <b>Check and repair</b> and <b>New drive burn-in</b> write to the drive, so they only run on hard drives that Unraid is not using (unassigned and unmounted), after a warning, a tickbox, typing the drive's serial number and a final confirmation.</p>
+<p><b>What it is based on.</b> The procedure is Wendell's, from Level1Techs:
+<a href="https://forum.level1techs.com/t/mechanical-drive-bad-sectors-the-drive-is-not-always-dead-a-primer/255113" target="_blank">Mechanical Drive Bad Sectors: The Drive is Not Always Dead (A Primer)</a>.
+All credit for it goes to Wendell and <a href="https://level1techs.com" target="_blank">Level1Techs</a>; this app only runs those steps on Unraid and shows the progress. It uses
+<a href="https://www.smartmontools.org" target="_blank">smartmontools</a> (smartctl) for SMART and self-tests, hdparm for single-sector reads and writes, and
+<a href="https://github.com/axboe/fio" target="_blank">fio</a> by Jens Axboe for the full overwrite, as the guide does.</p>
+<p><b>Made by</b> f3bandit. Source, issues and license: <a href="https://github.com/f3bandit/unraid-not-always-dead" target="_blank">github.com/f3bandit/unraid-not-always-dead</a>.</p>
+</details>
 
 <h3>Drives</h3>
 <table class="nad" id="nad-disks"><thead><tr><th>Device</th><th>Model</th><th>Serial</th><th>Size</th><th>Temp</th><th>Unraid</th>
